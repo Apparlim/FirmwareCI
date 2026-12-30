@@ -1,0 +1,42 @@
+name: firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cppcheck clang-format
+      - run: find src tests -name '*.c' -o -name '*.h' | xargs clang-format --dry-run --Werror
+      - run: ./scripts/check_misra.sh
+
+  unit-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build/host -DENABLE_HOST_TESTS=ON
+      - run: cmake --build build/host
+      - run: ctest --test-dir build/host --output-on-failure
+
+  boot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu qemu-system-arm
+      - name: Boot the Pi 3 build in QEMU
+        run: ./scripts/run_qemu.sh
+      - name: Build for the Pi 4
+        run: |
+          cmake -S . -B build/pi4 -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/aarch64-none-elf.cmake" -DBOARD=pi4
+          cmake --build build/pi4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel8-pi4
+          path: build/pi4/kernel8.img
