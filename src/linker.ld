@@ -21,6 +21,7 @@ SECTIONS
         _bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
+        . = ALIGN(8); /* startup.s clears 8 bytes at a time */
         _bss_end = .;
     }
 

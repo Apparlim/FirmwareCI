@@ -1,46 +1,30 @@
-#include "../../src/include/config.h"
-#include <assert.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-
-typedef struct {
-    uint8_t data[BUFFER_SIZE];
-    uint32_t head;
-    uint32_t tail;
-} test_ring_buf_t;
-
-static bool buf_push(test_ring_buf_t *buf, uint8_t val) {
-    if (buf == NULL)
-        return false;
-    uint32_t next = (buf->head + 1U) % BUFFER_SIZE;
-    if (next == buf->tail)
-        return false;
-    buf->data[buf->head] = val;
-    buf->head = next;
-    return true;
-}
-
-static bool buf_pop(test_ring_buf_t *buf, uint8_t *val) {
-    if (buf == NULL || val == NULL)
-        return false;
-    if (buf->head == buf->tail)
-        return false;
-    *val = buf->data[buf->tail];
-    buf->tail = (buf->tail + 1U) % BUFFER_SIZE;
-    return true;
-}
+#include "check.h"
+#include "lib/ring_buffer.h"
 
 int main(void) {
-    test_ring_buf_t buf = {0};
+    ring_buffer_t buf = {0};
     uint8_t val = 0;
 
-    assert(buf_push(&buf, 0xAA) == true);
-    assert(buf_push(&buf, 0xBB) == true);
-    assert(buf_pop(&buf, &val) == true && val == 0xAA);
-    assert(buf_pop(&buf, &val) == true && val == 0xBB);
-    assert(buf_pop(&buf, &val) == false);
+    /* first in, first out */
+    CHECK(!ring_buffer_pop(&buf, &val));
+    CHECK(ring_buffer_push(&buf, 0xAA));
+    CHECK(ring_buffer_push(&buf, 0xBB));
+    CHECK(ring_buffer_pop(&buf, &val) && val == 0xAA);
+    CHECK(ring_buffer_pop(&buf, &val) && val == 0xBB);
+    CHECK(!ring_buffer_pop(&buf, &val));
 
-    printf("test_buffer passed.\n");
+    /* a full buffer refuses the next byte and keeps what it has, also after wrapping round */
+    for (unsigned i = 0; i < RING_BUFFER_SIZE - 1; i++) {
+        CHECK(ring_buffer_push(&buf, (uint8_t)i));
+    }
+    CHECK(!ring_buffer_push(&buf, 0xFF));
+    for (unsigned i = 0; i < RING_BUFFER_SIZE - 1; i++) {
+        CHECK(ring_buffer_pop(&buf, &val) && val == (uint8_t)i);
+    }
+    CHECK(!ring_buffer_pop(&buf, &val));
+
+    CHECK(!ring_buffer_push(NULL, 0));
+    CHECK(!ring_buffer_pop(NULL, &val));
+    CHECK(!ring_buffer_pop(&buf, NULL));
     return 0;
 }

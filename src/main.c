@@ -1,76 +1,55 @@
 #include "config.h"
 #include "drivers/uart.h"
-#include <stdbool.h>
+#include "lib/command.h"
+#include "lib/ring_buffer.h"
 
-typedef struct {
-    uint8_t data[BUFFER_SIZE];
-    uint32_t head;
-    uint32_t tail;
-} ring_buffer_t;
+/* The unit tests cover this code on a PC. These run it again on the target,
+ * where the compiler, the stack and the cleared .bss are different. */
 
-static bool ring_buffer_push(ring_buffer_t *buf, uint8_t val) {
-    if (buf == NULL) {
-        return false;
-    }
-    uint32_t next = (buf->head + 1U) % BUFFER_SIZE;
-    if (next == buf->tail) {
-        return false;
-    }
-    buf->data[buf->head] = val;
-    buf->head = next;
-    return true;
-}
+static bool test_ring_buffer(void) {
+    static ring_buffer_t buf; /* static, so it needs startup.s to have cleared .bss */
+    uint8_t out = 0U;
+    bool ok = !ring_buffer_pop(&buf, &out);
 
-static bool ring_buffer_pop(ring_buffer_t *buf, uint8_t *val) {
-    if ((buf == NULL) || (val == NULL)) {
-        return false;
-    }
-    if (buf->head == buf->tail) {
-        return false;
-    }
-    *val = buf->data[buf->tail];
-    buf->tail = (buf->tail + 1U) % BUFFER_SIZE;
-    return true;
-}
-
-static void run_self_test(void) {
-    static ring_buffer_t test_buf = {0};
-    uart_puts("[SELF-TEST] Testing Ring Buffer Operations...\n");
-
-    bool status = true;
     for (uint32_t i = 0U; i < 10U; i++) {
-        if (!ring_buffer_push(&test_buf, (uint8_t)(i + 0x41U))) {
-            status = false;
-        }
+        ok = ring_buffer_push(&buf, (uint8_t)(i + 0x41U)) && ok;
     }
+    for (uint32_t i = 0U; i < 10U; i++) {
+        ok = ring_buffer_pop(&buf, &out) && ok;
+        ok = (out == (uint8_t)(i + 0x41U)) && ok;
+    }
+    return ok;
+}
 
-    uint8_t out_val = 0U;
-    if (!ring_buffer_pop(&test_buf, &out_val) || (out_val != 0x41U)) {
-        status = false;
-    }
+static bool test_command(void) {
+    static const uint8_t good[] = {0x01U, 0x00U, 0x02U, 0x4FU, 0x4BU};
+    static const uint8_t too_long[] = {0x02U, 0x00U, 0x80U};
+    static command_t cmd;
 
-    if (status) {
-        uart_puts("[SELF-TEST] Ring Buffer Test: PASSED\n");
-    } else {
-        uart_puts("[SELF-TEST] Ring Buffer Test: FAILED\n");
-    }
+    bool ok = command_parse(good, sizeof(good), &cmd);
+    ok = (cmd.length == 2U) && (cmd.payload[1] == 0x4BU) && ok;
+    ok = !command_parse(too_long, sizeof(too_long), &cmd) && ok;
+    return ok;
+}
+
+static bool report(const char *name, bool ok) {
+    uart_puts(name);
+    uart_puts(ok ? ": ok\n" : ": FAILED\n");
+    return ok;
 }
 
 int main(void) {
     uart_init();
-
-    uart_puts("========================================\n");
     uart_puts("FIRMWARE BOOT OK\n");
-    uart_puts("Target Architecture: AArch64 (Raspberry Pi 4)\n");
-    uart_puts("========================================\n");
+    uart_puts("board: " BOARD_NAME "\n");
 
-    run_self_test();
+    bool ok = report("ring buffer", test_ring_buffer());
+    ok = report("command parser", test_command()) && ok;
 
-    uart_puts("[SYSTEM] Entering idle loop.\n");
+    /* tests/qemu/smoke_test.py waits for one of these two lines */
+    uart_puts(ok ? "SELF-TEST PASSED\n" : "SELF-TEST FAILED\n");
 
-    while (1) {
+    while (true) {
         __asm__ volatile("wfi");
     }
-
-    return 0;
 }

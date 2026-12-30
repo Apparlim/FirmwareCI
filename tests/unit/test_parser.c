@@ -1,46 +1,33 @@
-#include <assert.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
+#include "check.h"
+#include "lib/command.h"
 #include <string.h>
 
-typedef struct {
-    uint8_t cmd_id;
-    uint16_t length;
-    uint8_t payload[64];
-} command_pkt_t;
-
-static bool parse_command(const uint8_t *raw, size_t len, command_pkt_t *pkt) {
-    if (raw == NULL || pkt == NULL || len < 3U) {
-        return false;
-    }
-    pkt->cmd_id = raw[0];
-    pkt->length = (uint16_t)(((uint16_t)raw[1] << 8) | raw[2]);
-    if (pkt->length > sizeof(pkt->payload) || len < (3U + (size_t)pkt->length)) {
-        return false;
-    }
-    if (pkt->length > 0U) {
-        (void)memcpy(pkt->payload, &raw[3], pkt->length);
-    }
-    return true;
-}
-
 int main(void) {
-    uint8_t valid_frame[] = {0x01, 0x00, 0x04, 'T', 'E', 'S', 'T'};
-    command_pkt_t pkt = {0};
+    const uint8_t frame[] = {0x01, 0x00, 0x04, 'T', 'E', 'S', 'T'};
+    command_t cmd = {0};
 
-    assert(parse_command(valid_frame, sizeof(valid_frame), &pkt) == true);
-    assert(pkt.cmd_id == 0x01);
-    assert(pkt.length == 4);
-    assert(memcmp(pkt.payload, "TEST", 4) == 0);
+    CHECK(command_parse(frame, sizeof(frame), &cmd));
+    CHECK(cmd.id == 0x01 && cmd.length == 4 && memcmp(cmd.payload, "TEST", 4) == 0);
 
-    /* Null pointer safety check */
-    assert(parse_command(NULL, sizeof(valid_frame), &pkt) == false);
+    /* cut off anywhere, a frame is refused and the last good command is left alone */
+    for (size_t len = 0; len < sizeof(frame); len++) {
+        CHECK(!command_parse(frame, len, &cmd));
+    }
+    CHECK(cmd.id == 0x01 && cmd.length == 4);
 
-    /* Buffer overflow safety check */
-    uint8_t invalid_frame[] = {0x02, 0x00, 0x80}; /* length 128 > payload max 64 */
-    assert(parse_command(invalid_frame, sizeof(invalid_frame), &pkt) == false);
+    /* the biggest payload fits, one more does not, and neither does a length in the high byte */
+    uint8_t big[COMMAND_HEADER_SIZE + 300] = {0x02, 0x00, COMMAND_MAX_PAYLOAD};
+    CHECK(command_parse(big, sizeof(big), &cmd) && cmd.length == COMMAND_MAX_PAYLOAD);
+    big[2] = COMMAND_MAX_PAYLOAD + 1;
+    CHECK(!command_parse(big, sizeof(big), &cmd));
+    big[1] = 0x01;
+    big[2] = 0x00;
+    CHECK(!command_parse(big, sizeof(big), &cmd));
 
-    printf("test_parser passed.\n");
+    const uint8_t empty[] = {0x03, 0x00, 0x00};
+    CHECK(command_parse(empty, sizeof(empty), &cmd) && cmd.length == 0);
+
+    CHECK(!command_parse(NULL, sizeof(frame), &cmd));
+    CHECK(!command_parse(frame, sizeof(frame), NULL));
     return 0;
 }

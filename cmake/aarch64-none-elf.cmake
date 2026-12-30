@@ -10,8 +10,8 @@ set(CMAKE_ASM_COMPILER ${CROSS_COMPILE}gcc)
 set(CMAKE_OBJCOPY ${CROSS_COMPILE}objcopy)
 set(CMAKE_OBJDUMP ${CROSS_COMPILE}objdump)
 
-set(CMAKE_C_FLAGS_INIT "-Wall -Wextra -Werror -pedantic -std=c99 -ffreestanding -nostdlib -mcpu=cortex-a72")
-set(CMAKE_ASM_FLAGS_INIT "-Wall -ffreestanding -mcpu=cortex-a72")
+set(CMAKE_C_FLAGS_INIT "-Wall -Wextra -Werror -pedantic -std=c99 -ffreestanding -nostdlib")
+set(CMAKE_ASM_FLAGS_INIT "-Wall -ffreestanding")
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
