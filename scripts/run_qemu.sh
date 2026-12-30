@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
+# Build for the Pi 3 and boot it in QEMU.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-BUILD_DIR="${1:-build}"
-
-if [ ! -f "${BUILD_DIR}/firmware.bin" ] && [ ! -f "${BUILD_DIR}/firmware.elf" ]; then
-    echo "Error: Firmware binary not found in ${BUILD_DIR}"
-    exit 1
-fi
-
-export BUILD_DIR="${BUILD_DIR}"
-
-if command -v timeout &> /dev/null; then
-    timeout --preserve-status 15s python3 tests/qemu/smoke_test.py
-else
-    python3 tests/qemu/smoke_test.py
-fi
+cmake -S . -B build/pi3 -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/aarch64-none-elf.cmake" -DBOARD=pi3
+cmake --build build/pi3
+python3 tests/qemu/smoke_test.py build/pi3/kernel8.img
